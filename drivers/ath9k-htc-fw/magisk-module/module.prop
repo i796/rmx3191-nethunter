@@ -1,0 +1,6 @@
+id=ath9k-htc-fw
+name=ATH9K HTC Firmware (AR9271)
+version=v1.0
+versionCode=1
+author=cyberdeck
+description=Installs official linux-firmware htc_9271-1.4.0.fw and htc_9271.fw into system and vendor firmware paths

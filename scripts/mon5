@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Monitor-mode helper for external Realtek RTL8822BU (rtl88x2bu / 88x2bu) on Realme C25.
+# Auto-detects the rtl88x2bu interface and never touches wlan0/wlan1 or runs
+# `airmon-ng check kill`. Supports 2.4 GHz (1-13) and 5 GHz incl. DFS 52-140
+# (enabled in lab via rtw_dfs_region_domain=3). Companion to mon2 (AR9271).
+set -euo pipefail
+
+# 5 GHz channels injectable on this rig (ETSI plan + lab DFS override). 144/149+ disabled.
+ALLOWED_5G="36 40 44 48 52 56 60 64 100 104 108 112 116 120 124 128 132 136 140"
+
+find_rtl_iface() {
+    local dev drv
+    for dev in /sys/class/net/*; do
+        [ -e "$dev/device" ] || continue
+        if [ -r "$dev/device/uevent" ] && grep -qx 'DRIVER=rtl88x2bu' "$dev/device/uevent" 2>/dev/null; then
+            basename "$dev"; return 0
+        fi
+        drv=$(readlink -f "$dev/device/driver" 2>/dev/null || true)
+        if [ "$(basename "$drv")" = "rtl88x2bu" ]; then
+            basename "$dev"; return 0
+        fi
+    done
+    return 1
+}
+
+valid_channel() {
+    local ch="$1"
+    [[ "$ch" =~ ^[0-9]+$ ]] || return 1
+    if [ "$ch" -ge 1 ] && [ "$ch" -le 13 ]; then return 0; fi   # 2.4 GHz
+    for c in $ALLOWED_5G; do [ "$ch" = "$c" ] && return 0; done # 5 GHz
+    return 1
+}
+
+warn_if_builtin_wifi_off() {
+    if [ ! -e /sys/class/net/wlan0 ]; then
+        echo "[!] Внимание: встроенный wlan0 не найден. Включи Wi-Fi в шторке Android," >&2
+        echo "    иначе Android может перехватить внешний адаптер!" >&2
+    elif grep -qx 'down' /sys/class/net/wlan0/operstate 2>/dev/null; then
+        echo "[!] Внимание: встроенный wlan0 down — держи Wi-Fi Android включённым." >&2
+    fi
+}
+
+require_root() {
+    [ "$(id -u)" -eq 0 ] || { echo "Запусти от root (Kali NetHunter Terminal)." >&2; exit 1; }
+}
+
+show_status() {
+    local iface
+    if iface=$(find_rtl_iface); then
+        echo "RTL8822BU (rtl88x2bu): $iface"
+        iw dev "$iface" info
+        ip -br link show "$iface"
+    else
+        echo "RTL8822BU (rtl88x2bu): НЕ НАЙДЕН"
+        echo "Проверь: 1) включён ли OTG в настройках Realme, 2) воткнут ли адаптер (0bda:b812)."
+        echo "  Модуль: $(lsmod | grep -q '^88x2bu' && echo 'загружен' || echo 'НЕ загружен — insmod 88x2bu.ko')"
+        lsusb 2>/dev/null | grep -i 0bda:b812 || true
+        return 1
+    fi
+    echo "--- DFS-домен драйвера ---"
+    cat /sys/module/88x2bu/parameters/rtw_dfs_region_domain 2>/dev/null | sed 's/^/rtw_dfs_region_domain=/'
+    echo "--- built-in Wi-Fi ---"
+    ip -br link show wlan0 2>/dev/null || echo "wlan0: отсутствует (включи Wi-Fi Android!)"
+}
+
+usage() {
+    cat <<'EOF'
+Использование:
+  mon5 [up|start] [канал]   Realtek -> monitor mode (опц. канал: 2.4 ГГц 1-13 или 5 ГГц 36-140)
+  mon5 down|stop            Realtek -> managed mode
+  mon5 ch <канал>           Сменить канал (1-13 | 36 40 44 48 52..140)
+  mon5 status               Состояние адаптера + DFS-домен + встроенный wlan0
+  mon5 help                 Справка
+
+5 ГГц каналы инъекции на этом адаптере: 36 40 44 48 52 56 60 64 100 104 108 112 116 120 124 128 132 136 140
+(144 и 149+ отключены планом ETSI). DFS 52-140 — только лаба без радаров.
+
+Примеры:
+  mon5 up 100
+  aireplay-ng -9 wlan_rtl
+  airodump-ng --band a -c 100 wlan_rtl
+  mon5 down
+EOF
+}
+
+cmd="${1:-up}"
+case "$cmd" in
+    -h|--help|help) usage; exit 0 ;;
+    status|st) show_status; exit $? ;;
+    up|start|on)
+        require_root; warn_if_builtin_wifi_off
+        if ! iface=$(find_rtl_iface); then
+            echo "[!] rtl88x2bu не найден. Включи OTG, проверь lsusb (0bda:b812) и lsmod (88x2bu)." >&2
+            exit 1
+        fi
+        if [ "$iface" = "wlan0" ]; then
+            echo "[!] Отказ: адаптер занял wlan0 (встроенный Wi-Fi выключен). Включи Wi-Fi и переткни адаптер." >&2
+            exit 1
+        fi
+        if [ -n "${2:-}" ] && ! valid_channel "$2"; then
+            echo "[!] Канал $2 недопустим. См. mon5 help." >&2; exit 1
+        fi
+        ip link set "$iface" down
+        iw dev "$iface" set type monitor
+        ip link set "$iface" up
+        [ -n "${2:-}" ] && iw dev "$iface" set channel "$2"
+        echo "[OK] $iface в monitor mode:"
+        iw dev "$iface" info | grep -E 'Interface|addr|type|channel|txpower'
+        ;;
+    down|stop|off)
+        require_root
+        if ! iface=$(find_rtl_iface); then echo "[!] rtl88x2bu не найден." >&2; exit 1; fi
+        ip link set "$iface" down
+        iw dev "$iface" set type managed
+        ip link set "$iface" up
+        echo "[OK] $iface в managed mode."
+        ;;
+    ch|channel)
+        require_root
+        ch="${2:-}"
+        valid_channel "$ch" || { echo "Канал недопустим. См. mon5 help." >&2; exit 1; }
+        if ! iface=$(find_rtl_iface); then echo "[!] rtl88x2bu не найден." >&2; exit 1; fi
+        iw dev "$iface" set channel "$ch"
+        echo "[OK] $iface → канал $ch"
+        iw dev "$iface" info | grep -E 'Interface|type|channel'
+        ;;
+    *) echo "Неизвестная команда: $cmd" >&2; usage; exit 2 ;;
+esac

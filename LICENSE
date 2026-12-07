@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-2.0-only
+
+This repository is licensed under the GNU General Public License, version 2 only.
+Full text: https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+
+Per-component provenance
+------------------------
+
+* kernel/realme_c25_nethunter.config, kernel/stock_config.txt
+    Linux kernel configuration. The Linux kernel is GPL-2.0-only. Derived from
+    Realme's published GPL kernel sources for the RMX3191/RMX3430 (narzo 50A).
+
+* kernel/patches/ (referenced, not vendored)
+    Kali NetHunter kernel patches, GPL-2.0, (c) their respective authors.
+    https://gitlab.com/kalilinux/nethunter/build-scripts/kali-nethunter-kernel
+
+* drivers/rtl8822bu/patches/
+    Changes to morrownr's 88x2bu driver (GPL-2.0).
+    Upstream: https://github.com/morrownr/88x2bu-20210702
+
+* drivers/ath9k-htc-fw/ (recipe only; firmware NOT included)
+    AR9271 firmware is distributed by linux-firmware / open-ath9k-htc-firmware
+    under its own license; obtain it from upstream.
+
+* kernel/check_ko_crc.py, scripts/*, drivers/*/magisk-module/*, docs/*
+    Original work in this repository, released under GPL-2.0-only.
+
+This repository contains NO proprietary Realme/MediaTek firmware, NO stock
+partition images, NO closed-source vendor kernel modules (.ko) and NO prebuilt
+boot images. Rebuild from your own device's published sources.

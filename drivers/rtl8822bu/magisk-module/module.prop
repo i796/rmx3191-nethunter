@@ -1,0 +1,6 @@
+id=rtl8822bu_dfs
+name=RTL8822BU (88x2bu) + DFS 52-140
+version=v1.0
+versionCode=1
+author=cyberdeck
+description=morrownr 88x2bu for RTL8822BU (0bda:b812), cross-built for kernel 4.19.191+. Auto-loads with rtw_country_code=TR + rtw_dfs_region_domain=3 (ETSI) to enable 5GHz DFS ch52-140 TX/injection (lab use, radar-free). Adapter via OTG -> wlanX, 2.4+5GHz monitor/injection.

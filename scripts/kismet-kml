@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Export the latest (or specified) Kismet log to KML in /sdcard/Download/.
+set -euo pipefail
+
+LOG_DIR="/root/kismet_logs"
+OUT_DIR="/sdcard/Download"
+IN_FILE="${1:-}"
+
+if [ -z "$IN_FILE" ]; then
+    IN_FILE="$(ls -t "$LOG_DIR"/*.kismet 2>/dev/null | head -n 1 || true)"
+fi
+
+if [ -z "$IN_FILE" ] || [ ! -f "$IN_FILE" ]; then
+    echo "[!] Логи .kismet не найдены в $LOG_DIR." >&2
+    echo "    Сначала запусти Kismet (Web: Kismet) и запиши данные." >&2
+    exit 1
+fi
+
+if pgrep -x kismet >/dev/null 2>&1; then
+    echo "[!] Kismet ещё запущен — сначала останови его (Web: Stop Kismet), чтобы база сбросилась на диск." >&2
+    exit 1
+fi
+
+mkdir -p "$OUT_DIR"
+STAMP="$(date +%Y%m%d_%H%M%S)"
+OUT_KML="$OUT_DIR/wifi_map_${STAMP}.kml"
+
+echo "[*] Источник: $IN_FILE"
+kismetdb_to_kml --in "$IN_FILE" --out "$OUT_KML"
+ls -lh "$OUT_KML"
+echo "[OK] Карта сохранена: $OUT_KML"
+echo "     Открой файл в Google Earth, QGIS или Organic Maps."

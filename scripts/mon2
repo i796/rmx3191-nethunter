@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Quick monitor-mode helper for external Atheros AR9271 (ath9k_htc) on Realme C25.
+# Auto-detects the ath9k_htc interface (normally wlan2) and never touches wlan0/wlan1
+# or calls `airmon-ng check kill`.
+set -euo pipefail
+
+find_ath9k_iface() {
+    local dev drv
+    for dev in /sys/class/net/*; do
+        [ -e "$dev/device" ] || continue
+        if [ -r "$dev/device/uevent" ] && grep -qx 'DRIVER=ath9k_htc' "$dev/device/uevent" 2>/dev/null; then
+            basename "$dev"
+            return 0
+        fi
+        drv=$(readlink -f "$dev/device/driver" 2>/dev/null || true)
+        if [ "$(basename "$drv")" = "ath9k_htc" ]; then
+            basename "$dev"
+            return 0
+        fi
+    done
+    return 1
+}
+
+warn_if_builtin_wifi_off() {
+    if [ ! -e /sys/class/net/wlan0 ]; then
+        echo "[!] Внимание: встроенный wlan0 не найден. Включи Wi-Fi в шторке Android," >&2
+        echo "    иначе Android может перехватить внешний адаптер!" >&2
+    elif grep -qx 'down' /sys/class/net/wlan0/operstate 2>/dev/null; then
+        echo "[!] Внимание: встроенный wlan0 в состоянии down — держи Wi-Fi Android включённым." >&2
+    fi
+}
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "Запусти от root (внутри Kali NetHunter Terminal)." >&2
+        exit 1
+    fi
+}
+
+show_status() {
+    local iface
+    if iface=$(find_ath9k_iface); then
+        echo "AR9271 (ath9k_htc): $iface"
+        iw dev "$iface" info
+        ip -br link show "$iface"
+    else
+        echo "AR9271 (ath9k_htc): НЕ НАЙДЕН"
+        echo "Проверь: 1) включён ли OTG в настройках Realme, 2) подключён ли TL-WN722N v1."
+        lsusb 2>/dev/null | grep -i 0cf3:9271 || true
+        return 1
+    fi
+    echo "--- built-in Wi-Fi ---"
+    ip -br link show wlan0 2>/dev/null || echo "wlan0: отсутствует (включи Wi-Fi Android!)"
+}
+
+usage() {
+    cat <<'EOF'
+Использование:
+  mon2 [up|start] [канал]   Перевести адаптер ath9k_htc в monitor mode (опц. задать канал 1-13)
+  mon2 down|stop            Вернуть адаптер ath9k_htc в managed mode
+  mon2 ch <канал>           Переключить канал (1-14, только 2.4 ГГц)
+  mon2 status               Показать состояние ath9k_htc и встроенного wlan0
+  mon2 help                 Эта справка
+
+Примеры (тесты строго на своей 2.4 ГГц сети):
+  mon2 up
+  mon2 up 6
+  aireplay-ng --test wlan2
+  airodump-ng wlan2
+  mon2 down
+EOF
+}
+
+cmd="${1:-up}"
+case "$cmd" in
+    -h|--help|help)
+        usage
+        exit 0
+        ;;
+    status|st)
+        show_status
+        exit $?
+        ;;
+    up|start|on)
+        require_root
+        warn_if_builtin_wifi_off
+        if ! iface=$(find_ath9k_iface); then
+            echo "[!] Адаптер ath9k_htc не найден. Включи OTG в настройках Realme и проверь lsusb." >&2
+            exit 1
+        fi
+        if [ "$iface" = "wlan0" ]; then
+            echo "[!] Отказ: ath9k_htc занял wlan0 (встроенный Wi-Fi выключен)." >&2
+            echo "    Вынь адаптер, включи Wi-Fi в Android и подключи адаптер заново (получит wlan2)." >&2
+            exit 1
+        fi
+        ip link set "$iface" down
+        iw dev "$iface" set type monitor
+        ip link set "$iface" up
+        if [ -n "${2:-}" ]; then
+            iw dev "$iface" set channel "$2"
+        fi
+        echo "[OK] $iface переведён в monitor mode:"
+        iw dev "$iface" info | grep -E 'Interface|addr|type|channel|txpower'
+        ;;
+    down|stop|off)
+        require_root
+        if ! iface=$(find_ath9k_iface); then
+            echo "[!] Адаптер ath9k_htc не найден." >&2
+            exit 1
+        fi
+        ip link set "$iface" down
+        iw dev "$iface" set type managed
+        ip link set "$iface" up
+        echo "[OK] $iface возвращён в managed mode:"
+        iw dev "$iface" info | grep -E 'Interface|addr|type'
+        ;;
+    ch|channel)
+        require_root
+        ch="${2:-}"
+        if ! [[ "$ch" =~ ^[0-9]+$ ]] || [ "$ch" -lt 1 ] || [ "$ch" -gt 14 ]; then
+            echo "Укажи канал 2.4 ГГц (1..14): mon2 ch 6" >&2
+            exit 1
+        fi
+        if ! iface=$(find_ath9k_iface); then
+            echo "[!] Адаптер ath9k_htc не найден." >&2
+            exit 1
+        fi
+        iw dev "$iface" set channel "$ch"
+        echo "[OK] $iface → канал $ch"
+        iw dev "$iface" info | grep -E 'Interface|type|channel'
+        ;;
+    *)
+        echo "Неизвестная команда: $cmd" >&2
+        usage
+        exit 2
+        ;;
+esac

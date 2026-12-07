@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Launch a GUI app from inside Kali chroot onto already-running Termux:X11 (:0).
+set -euo pipefail
+
+if [ $# -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+    echo "Использование (внутри Kali Terminal): xrun <программа> [аргументы]"
+    echo "Примеры: xrun wireshark | xrun zenmap | xrun sparrow-wifi | xrun etherape"
+    echo "Если Termux:X11 (:0) ещё не запущен — нажми любой ярлык 'GUI: ...' в NetHunter → Custom Commands."
+    exit 0
+fi
+
+if [ ! -S /tmp/.X11-unix/X0 ]; then
+    echo "[!] Сервер Termux:X11 (:0) не запущен." >&2
+    echo "    Открой NetHunter → Custom Commands и нажми любой ярлык 'GUI: ...' (он поднимет X11 сам)." >&2
+    exit 1
+fi
+
+mkdir -p /tmp/runtime-root
+chmod 700 /tmp/runtime-root
+
+export DISPLAY=:0
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
+export QT_X11_NO_MITSHM=1
+export _X11_NO_MITSHM=1
+export GDK_BACKEND=x11
+export XDG_RUNTIME_DIR=/tmp/runtime-root
+
+if ! pgrep -f 'xfwm4|xfce4-session' >/dev/null 2>&1; then
+    nohup xfwm4 --compositor=off >/tmp/xrun-wm.log 2>&1 </dev/null &
+    sleep 0.6
+fi
+
+nohup "$@" >/tmp/xrun-cli.log 2>&1 </dev/null &
+echo "[OK] Запущено на Termux:X11 (:0): $*"

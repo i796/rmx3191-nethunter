@@ -1,0 +1,44 @@
+# This is a source/recipe/docs repo. Keep proprietary blobs, large binaries and
+# toolchains OUT of git. Publish any flashable artifact via GitHub Releases instead.
+
+# Toolchains / build output
+clang-*/
+*.tar.gz
+*.tar.xz
+out/
+.ccache/
+*.o
+*.ko
+*.mod
+*.mod.c
+Module.symvers
+modules.order
+
+# Flashable / partition images (embed stock ramdisk or are large) — Releases only
+*.img
+*.img.gz
+Image
+Image.gz
+Image.gz-dtb
+boot*.img
+anykernel*.zip
+*.zip
+
+# Proprietary / stock — never commit
+vendor_ko/
+vendor_src/
+kernel_src/
+backup_stock*/
+*stock*.img
+*.fw
+magisk_patched*.img
+vbmeta*.img
+
+# Archives / APKs / platform tools
+*.rar
+*.apk
+platform-tools*/
+
+# Logs & scratch
+*.log
+build*.log

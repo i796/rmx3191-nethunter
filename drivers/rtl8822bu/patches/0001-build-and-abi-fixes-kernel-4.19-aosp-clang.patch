@@ -1,0 +1,49 @@
+diff --git a/Makefile b/Makefile
+index 09445df..35ebbdf 100644
+--- a/Makefile
++++ b/Makefile
+@@ -1,4 +1,7 @@
+ ccflags-y += $(USER_EXTRA_CFLAGS)
++# clang (AOSP r383902) does not know several GCC-only -Wno-* flags added below
++# (gcc-12/13/14 section). Tolerate them instead of erroring under kernel -Werror.
++ccflags-y += -Wno-unknown-warning-option
+ ccflags-y += -O1
+ #ccflags-y += -O3
+ #ccflags-y += -Wall
+@@ -136,7 +139,7 @@ CONFIG_RTW_ADAPTIVITY_MODE = normal
+ CONFIG_SIGNAL_SCALE_MAPPING = n
+ CONFIG_80211W = y
+ CONFIG_REDUCE_TX_CPU_LOADING = n
+-CONFIG_BR_EXT = y
++CONFIG_BR_EXT = n
+ CONFIG_TDLS = y
+ CONFIG_WIFI_MONITOR = y
+ CONFIG_MCC_MODE = n
+diff --git a/os_dep/linux/ioctl_cfg80211.c b/os_dep/linux/ioctl_cfg80211.c
+index ddb6a63..50368ab 100644
+--- a/os_dep/linux/ioctl_cfg80211.c
++++ b/os_dep/linux/ioctl_cfg80211.c
+@@ -16,6 +16,9 @@
+ 
+ #include <drv_types.h>
+ #include <hal_data.h>
++#ifndef WIPHY_FLAG_SUPPORTS_5_10_MHZ
++#define WIPHY_FLAG_SUPPORTS_5_10_MHZ 0
++#endif
+ 
+ #ifdef CONFIG_IOCTL_CFG80211
+ 
+diff --git a/os_dep/linux/usb_intf.c b/os_dep/linux/usb_intf.c
+index 619b688..be7655a 100644
+--- a/os_dep/linux/usb_intf.c
++++ b/os_dep/linux/usb_intf.c
+@@ -1439,7 +1439,8 @@ static void rtw_dev_remove(struct usb_interface *pusb_intf)
+ 
+ }
+ #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 24))
+-extern int console_suspend_enabled;
++/* kernel 4.19 declares this as bool in <linux/console.h>; match it */
++extern bool console_suspend_enabled;
+ #endif
+ 
+ static int __init rtw_drv_entry(void)
